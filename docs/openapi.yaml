@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: SupportRAG API
+  version: 1.0.0
+  description: |
+    SupportRAG is a simple RAG-based backend for support documents.
+    It allows users to upload PDF or TXT files, process them into chunks and embeddings,
+    and ask grounded questions based on the uploaded knowledge base.
+
+servers:
+  - url: http://localhost:5000
+    description: Local development server
+
+tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Documents
+    description: Document upload and management
+  - name: Ask
+    description: Ask questions against the stored support knowledge
+
+paths:
+  /api/health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Returns the current API status.
+      responses:
+        "200":
+          description: API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: SupportRAG API is running
+
+  /api/documents:
+    get:
+      tags:
+        - Documents
+      summary: List uploaded documents
+      description: Returns all uploaded documents with basic metadata.
+      responses:
+        "200":
+          description: Documents fetched successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DocumentListItem"
+
+  /api/documents/upload:
+    post:
+      tags:
+        - Documents
+      summary: Upload a document
+      description: Upload a PDF or TXT file, extract its text, chunk it, generate embeddings, and store it in MongoDB.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF or TXT file
+      responses:
+        "201":
+          description: Document uploaded and processed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Document uploaded and processed successfully
+                  documentId:
+                    type: string
+                    example: 67f1234567890abcdef1234
+                  chunkCount:
+                    type: integer
+                    example: 8
+        "400":
+          description: Invalid request or unsupported file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/documents/{id}:
+    delete:
+      tags:
+        - Documents
+      summary: Delete a document
+      description: Deletes a stored document by ID.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: MongoDB document ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Document deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Document deleted successfully
+        "404":
+          description: Document not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/ask:
+    post:
+      tags:
+        - Ask
+      summary: Ask a question
+      description: |
+        Accepts a question, embeds it, retrieves the most relevant chunks
+        from stored documents using cosine similarity, and generates an answer
+        grounded in that context.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - question
+              properties:
+                question:
+                  type: string
+                  example: What does the document say about refunds?
+      responses:
+        "200":
+          description: Answer generated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer:
+                    type: string
+                    example: The document states that refunds are allowed within 30 days of purchase.
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SourceChunk"
+        "400":
+          description: Invalid question
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No documents or chunks available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    DocumentListItem:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 67f1234567890abcdef1234
+        filename:
+          type: string
+          example: refund-policy.pdf
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-04-01T10:30:00.000Z
+        chunkCount:
+          type: integer
+          example: 8
+
+    SourceChunk:
+      type: object
+      properties:
+        text:
+          type: string
+          example: Refund requests must be submitted within 30 days of purchase.
+        score:
+          type: number
+          format: float
+          example: 0.9231
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Internal server error
