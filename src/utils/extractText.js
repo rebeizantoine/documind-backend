@@ -16,7 +16,9 @@ const extractText = async ({ originalname, buffer }) => {
   if (!buffer.subarray(0, 1024).includes("%PDF-")) throw unreadable();
 
   try {
-    const { text } = await pdfParse(buffer);
+    // Small Buffers share memory with others, and pdf-parse can read outside
+    // its slice. Give it a copy that has its own memory.
+    const { text } = await pdfParse(new Uint8Array(buffer));
     return text;
   } catch {
     throw unreadable();
