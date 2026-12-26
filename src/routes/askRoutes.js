@@ -1,9 +1,18 @@
 const express = require("express");
-const { askQuestion } = require("../controllers/askController");
-const rateLimiter = require("../middlewares/rateLimiter");
-const validateAskInput = require("../middlewares/validateAskInput");
-const router = express.Router();
+const { z } = require("zod");
+const validateBody = require("../middlewares/validateBody");
 
-router.post("/", rateLimiter, validateAskInput, askQuestion);
+const askSchema = z.object({
+  documentId: z.string().min(1, "is required"),
+  question: z.string().trim().min(1, "is required").max(1000, "is too long"),
+});
 
-module.exports = router;
+const createAskRoutes = ({ controller, limiters }) => {
+  const router = express.Router();
+
+  router.post("/", limiters.ask, validateBody(askSchema), controller.ask);
+
+  return router;
+};
+
+module.exports = createAskRoutes;

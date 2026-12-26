@@ -1,38 +1,29 @@
 const mongoose = require("mongoose");
 
+// Chunks are always read and deleted with their document, so they are embedded
+// rather than kept in their own collection. See "Design decisions" in README.
 const chunkSchema = new mongoose.Schema(
   {
-    text: {
-      type: String,
-      required: true,
-    },
-    embedding: {
-      type: [Number],
-      required: true,
-    },
+    text: { type: String, required: true },
+    embedding: { type: [Number], required: true },
   },
-  //Schema Options
   { _id: false },
-  //Because your chunks are:not independent documents, not updated individually
 );
 
 const documentSchema = new mongoose.Schema(
   {
-    filename: {
-      type: String,
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
       required: true,
     },
-    originalText: {
-      type: String,
-      required: true,
-    },
-    chunks: {
-      type: [chunkSchema],
-      default: [],
-    },
+    filename: { type: String, required: true },
+    chunks: { type: [chunkSchema], default: [] },
   },
-  //Schema Options
   { timestamps: true },
 );
+
+// Serves the document list: one owner's documents, newest first.
+documentSchema.index({ owner: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Document", documentSchema);
