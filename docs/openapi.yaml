@@ -1,236 +1,266 @@
 openapi: 3.0.3
 info:
-  title: SupportRAG API
-  version: 1.0.0
-  description: |
-    SupportRAG is a simple RAG-based backend for support documents.
-    It allows users to upload PDF or TXT files, process them into chunks and embeddings,
-    and ask grounded questions based on the uploaded knowledge base.
+  title: DocuMind API
+  version: 2.0.0
+  description: Upload documents and ask questions that are answered from their contents.
 
 servers:
-  - url: http://localhost:5000
-    description: Local development server
+  - url: /
+    description: This server
 
 tags:
-  - name: Health
-    description: Health check endpoints
+  - name: Auth
   - name: Documents
-    description: Document upload and management
   - name: Ask
-    description: Ask questions against the stored support knowledge
+  - name: Health
+
+security:
+  - bearerAuth: []
 
 paths:
-  /api/health:
-    get:
-      tags:
-        - Health
-      summary: Health check
-      description: Returns the current API status.
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account
+      security: []
+      requestBody:
+        $ref: "#/components/requestBodies/Credentials"
+      responses:
+        "201":
+          $ref: "#/components/responses/Session"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in
+      security: []
+      requestBody:
+        $ref: "#/components/requestBodies/Credentials"
       responses:
         "200":
-          description: API is running
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: SupportRAG API is running
+          $ref: "#/components/responses/Session"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
 
   /api/documents:
     get:
-      tags:
-        - Documents
-      summary: List uploaded documents
-      description: Returns all uploaded documents with basic metadata.
+      tags: [Documents]
+      summary: List your documents, newest first
       responses:
         "200":
-          description: Documents fetched successfully
+          description: Your documents
           content:
             application/json:
               schema:
                 type: object
                 properties:
+                  success: { type: boolean, example: true }
                   documents:
                     type: array
                     items:
                       $ref: "#/components/schemas/DocumentListItem"
+        "401":
+          $ref: "#/components/responses/Error"
 
   /api/documents/upload:
     post:
-      tags:
-        - Documents
-      summary: Upload a document
-      description: Upload a PDF or TXT file, extract its text, chunk it, generate embeddings, and store it in MongoDB.
+      tags: [Documents]
+      summary: Upload a PDF or TXT file, up to 5 MB
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
-              required:
-                - file
+              required: [file]
               properties:
-                file:
-                  type: string
-                  format: binary
-                  description: PDF or TXT file
+                file: { type: string, format: binary }
       responses:
         "201":
-          description: Document uploaded and processed successfully
+          description: Document processed and stored
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  message:
-                    type: string
-                    example: Document uploaded and processed successfully
-                  documentId:
-                    type: string
-                    example: 67f1234567890abcdef1234
-                  chunkCount:
-                    type: integer
-                    example: 8
+                  success: { type: boolean, example: true }
+                  message: { type: string }
+                  documentId: { type: string, example: 67f1234567890abcdef12345 }
+                  chunkCount: { type: integer, example: 8 }
         "400":
-          description: Invalid request or unsupported file
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
 
   /api/documents/{id}:
     delete:
-      tags:
-        - Documents
-      summary: Delete a document
-      description: Deletes a stored document by ID.
+      tags: [Documents]
+      summary: Delete one of your documents
       parameters:
         - name: id
           in: path
           required: true
-          description: MongoDB document ID
-          schema:
-            type: string
+          schema: { type: string }
       responses:
         "200":
-          description: Document deleted successfully
+          description: Document deleted
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  message:
-                    type: string
-                    example: Document deleted successfully
+                  success: { type: boolean, example: true }
+                  message: { type: string }
+        "401":
+          $ref: "#/components/responses/Error"
         "404":
-          description: Document not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/Error"
 
   /api/ask:
     post:
-      tags:
-        - Ask
-      summary: Ask a question
-      description: |
-        Accepts a question, embeds it, retrieves the most relevant chunks
-        from stored documents using cosine similarity, and generates an answer
-        grounded in that context.
+      tags: [Ask]
+      summary: Ask a question about one of your documents
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required:
-                - question
+              required: [documentId, question]
               properties:
+                documentId: { type: string, example: 67f1234567890abcdef12345 }
                 question:
                   type: string
+                  maxLength: 1000
                   example: What does the document say about refunds?
       responses:
         "200":
-          description: Answer generated successfully
+          description: Answer with its sources and token usage
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  answer:
-                    type: string
-                    example: The document states that refunds are allowed within 30 days of purchase.
+                  success: { type: boolean, example: true }
+                  documentId: { type: string }
+                  answer: { type: string }
+                  usage:
+                    $ref: "#/components/schemas/Usage"
                   sources:
                     type: array
                     items:
-                      $ref: "#/components/schemas/SourceChunk"
+                      $ref: "#/components/schemas/Source"
         "400":
-          description: Invalid question
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
         "404":
-          description: No documents or chunks available
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Check the API and its database connection
+      security: []
+      responses:
+        "200":
+          description: Ready
+        "503":
+          description: Database is unavailable
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email: { type: string, format: email }
+              password:
+                type: string
+                format: password
+                description: New passwords need at least 12 characters
+
+  responses:
+    Session:
+      description: Signed in
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, example: true }
+              token: { type: string }
+              user:
+                type: object
+                properties:
+                  id: { type: string }
+                  email: { type: string }
+    Error:
+      description: The request failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
   schemas:
     DocumentListItem:
       type: object
       properties:
-        _id:
-          type: string
-          example: 67f1234567890abcdef1234
-        filename:
-          type: string
-          example: refund-policy.pdf
-        createdAt:
-          type: string
-          format: date-time
-          example: 2026-04-01T10:30:00.000Z
-        chunkCount:
-          type: integer
-          example: 8
+        _id: { type: string, example: 67f1234567890abcdef12345 }
+        filename: { type: string, example: refund-policy.pdf }
+        createdAt: { type: string, format: date-time }
+        chunkCount: { type: integer, example: 8 }
 
-    SourceChunk:
+    Source:
       type: object
       properties:
-        text:
-          type: string
-          example: Refund requests must be submitted within 30 days of purchase.
-        score:
-          type: number
-          format: float
-          example: 0.9231
+        filename: { type: string, example: refund-policy.pdf }
+        text: { type: string }
+        score: { type: number, example: 0.9231 }
 
-    ErrorResponse:
+    Usage:
       type: object
       properties:
-        message:
-          type: string
-          example: Internal server error
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        totalTokens: { type: integer }
+        costUSD: { type: number }
+
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        code: { type: string, example: DOCUMENT_NOT_FOUND }
+        message: { type: string }
