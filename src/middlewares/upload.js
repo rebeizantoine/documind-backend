@@ -1,29 +1,29 @@
+const path = require("node:path");
 const multer = require("multer");
-const fs = require("fs");
-const fileTypeChecker = require("./fileTypeChecker");
+const AppError = require("../errors/AppError");
 
-const uploadDir = "uploads";
-const maxFileSize = 5 * 1024 * 1024; // 5MB
-
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${file.originalname}`;
-    cb(null, uniqueName);
-  },
-});
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = new Set([".pdf", ".txt"]);
 
 const upload = multer({
-  storage,
-  fileFilter: fileTypeChecker,
-  limits: {
-    fileSize: maxFileSize,
+  // Files are small and only needed while text is extracted, so they stay in
+  // memory. Nothing is left on disk when a request fails.
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE, files: 1, fields: 0 },
+  fileFilter: (req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+
+    if (!ALLOWED_EXTENSIONS.has(extension)) {
+      return cb(
+        new AppError(
+          400,
+          "UNSUPPORTED_FILE_TYPE",
+          "Only PDF and TXT files are allowed.",
+        ),
+      );
+    }
+
+    cb(null, true);
   },
 });
 

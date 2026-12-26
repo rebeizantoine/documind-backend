@@ -1,15 +1,19 @@
 const express = require("express");
 const upload = require("../middlewares/upload");
-const {
-  uploadDocument,
-  listDocuments,
-  deleteDocument,
-} = require("../controllers/documentController");
 
-const router = express.Router();
+const createDocumentRoutes = ({ controller, limiters }) => {
+  const router = express.Router();
 
-router.post("/upload", upload.single("file"), uploadDocument);
-router.get("/", listDocuments);
-router.delete("/:id", deleteDocument);
+  router.get("/", controller.list);
+  router.post(
+    "/upload",
+    limiters.upload,
+    upload.single("file"),
+    controller.upload,
+  );
+  router.delete("/:id", controller.remove);
 
-module.exports = router;
+  return router;
+};
+
+module.exports = createDocumentRoutes;
